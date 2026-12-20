@@ -1,201 +1,56 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<title>Paris & Versailles 3D Street Chess — Chasers & Bakeries</title>
-<style>
-  body { margin: 0; overflow: hidden; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #000; user-select: none; }
-  #hud { position: absolute; top: 15px; left: 15px; color: white; background: rgba(15, 23, 42, 0.85); padding: 15px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.2); pointer-events: none; max-width: 320px; }
-  #hud h2 { margin: 0 0 8px 0; font-size: 18px; color: #fbbf24; }
-  #hud p { margin: 4px 0; font-size: 13px; line-height: 1.4; }
-  #stats-bar { display: flex; gap: 12px; margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,0.2); font-weight: bold; font-size: 14px; }
-  #money-display { color: #4ade80; }
-  #wins-display { color: #fbbf24; }
-  #boost-display { color: #38bdf8; display: none; }
+function createChessStation(x, z, locationName) {
+  const station = new THREE.Group();
+  const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.4, 0.9, 12), new THREE.MeshStandardMaterial({ color: 0x27272a }));
+  leg.position.y = 0.45; station.add(leg);
 
-  #location-banner { position: absolute; top: 15px; right: 15px; background: rgba(15, 23, 42, 0.85); color: #38bdf8; padding: 10px 20px; border-radius: 8px; font-weight: bold; font-size: 17px; border: 1px solid #38bdf8; }
-  #danger-alert { position: absolute; top: 65px; left: 50%; transform: translateX(-50%); background: rgba(220, 38, 38, 0.9); color: white; padding: 8px 20px; border-radius: 20px; font-weight: bold; font-size: 15px; display: none; animation: pulse 0.6s infinite; }
+  const tableTop = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.12, 1.6), new THREE.MeshStandardMaterial({ color: 0x78350f }));
+  tableTop.position.y = 0.92; station.add(tableTop);
 
-  #controls-bar { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; z-index: 10; flex-wrap: wrap; justify-content: center; }
-  button { background: #1e293b; color: white; border: 1px solid #475569; padding: 10px 16px; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 14px; transition: 0.2s; }
-  button:hover { background: #334155; border-color: #fbbf24; }
-  #ref-call-btn { background: #dc2626; border-color: #fca5a5; display: none; animation: pulse 1s infinite; }
-  #talk-btn { background: #0284c7; border-color: #7dd3fc; display: none; }
-  #play-chess-btn { background: #16a34a; border-color: #86efac; display: none; }
-  #shop-btn { background: #d97706; border-color: #fcd34d; display: none; }
-  @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.06); } 100% { transform: scale(1); } }
-  
-  /* Panels */
-  .side-panel { position: absolute; top: 80px; right: 15px; background: rgba(15, 23, 42, 0.94); color: white; padding: 15px; border-radius: 10px; border: 1px solid #fbbf24; width: 280px; display: none; }
-  .timer-box { display: flex; justify-content: space-between; margin-bottom: 10px; font-family: monospace; font-size: 18px; background: #0f172a; padding: 8px; border-radius: 6px; }
-  .active-timer { color: #4ade80; font-weight: bold; }
-  .shop-item { display: flex; justify-content: space-between; align-items: center; background: #1e293b; padding: 8px 10px; border-radius: 6px; margin-bottom: 8px; }
-  .shop-item button { padding: 6px 10px; font-size: 12px; background: #16a34a; border-color: #4ade80; }
+  // Chessboard (top surface sits at y = 1.01)
+  const board = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.04, 1.1), new THREE.MeshStandardMaterial({ map: chessBoardTex }));
+  board.position.y = 0.99; station.add(board);
 
-  /* Fullscreen Overlays */
-  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.82); display: none; flex-direction: column; align-items: center; justify-content: center; z-index: 100; text-align: center; }
-  .overlay h1 { font-size: 68px; margin: 0; letter-spacing: 5px; }
-  .overlay p { color: white; font-size: 20px; margin: 15px 0 25px; max-width: 540px; }
-  #checkmate-overlay h1 { color: #fbbf24; text-shadow: 0 0 30px #f59e0b; }
-  #gameover-overlay h1 { color: #ef4444; text-shadow: 0 0 30px #dc2626; }
-  #crosshair { position: fixed; top: 50%; left: 50%; width: 6px; height: 6px; background: rgba(255,255,255,0.6); border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
-</style>
-<script src="https://cloudflare.com"></script>
-</head>
-<body>
+  // Chess Pieces shrunk ~2 inches (height reduced from 0.22 to 0.14, narrower base) so board squares stay visible
+  const pieceHeight = 0.14;
+  const pieceY = 1.01 + (pieceHeight / 2); // Rests flush on top of the chessboard
+  const pieces = [];
 
-<div id="crosshair"></div>
+  for (let row = 0; row < 2; row++) {
+    for (let col = -3; col <= 3; col += 1.2) {
+      const wP = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.035, 0.055, pieceHeight, 10),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc })
+      );
+      wP.position.set(col * 0.14, pieceY, -0.35 + row * 0.14);
+      station.add(wP);
+      pieces.push(wP);
 
-<div id="hud">
-  <h2>🇫🇷 Paris & Versailles Chess</h2>
-  <p><b>Move:</b> W, A, S, D | <b>Sprint:</b> Shift | <b>Look:</b> Drag/Arrows</p>
-  <p><b>Camera:</b> <b>V</b> (1st/2nd/3rd) | <b>Avoid Stumbling Drunks!</b></p>
-  <div id="stats-bar">
-    <span id="money-display">💶 €20</span>
-    <span id="wins-display">🏆 Wins: 0</span>
-    <span id="boost-display">⚡ Sugar Rush!</span>
-  </div>
-  <p id="cam-label" style="color:#94a3b8; margin-top:6px; font-size:12px;">View: 3rd Person</p>
-</div>
-
-<div id="danger-alert">⚠️ RUN! A DRUNK ROWDY IS CHASING YOU!</div>
-<div id="location-banner">📍 Paris — Champ de Mars</div>
-
-<!-- Chess Panel -->
-<div id="chess-panel" class="side-panel">
-  <div style="font-weight:bold; color:#fbbf24; margin-bottom:6px;">♟️ Active Match & Referee Clock</div>
-  <div class="timer-box">
-    <span id="w-timer" class="active-timer">W: 05:00</span>
-    <span id="b-timer">B: 05:00</span>
-  </div>
-  <div id="board-status" style="font-size:13px; color:#cbd5e1; margin-bottom:10px;">Status: Ready to play</div>
-  <div style="display:flex; gap:6px; flex-wrap:wrap;">
-    <button onclick="makePlayerMove()" style="flex:1; font-size:12px;">Play Move</button>
-    <button onclick="triggerCheckmate()" style="flex:1; font-size:12px; background:#ca8a04;">Deliver Checkmate</button>
-  </div>
-</div>
-
-<!-- Bakery Shop Panel -->
-<div id="shop-panel" class="side-panel">
-  <div style="font-weight:bold; color:#fbbf24; margin-bottom:8px;">🥖 Boulangerie & Crêperie</div>
-  <p style="font-size:12px; color:#cbd5e1; margin-top:0;">Buy pastries for a 15-second speed boost to outrun chasers!</p>
-  <div class="shop-item">
-    <span>🥖 Fresh Baguette (€5)</span>
-    <button onclick="buyFood('Baguette', 5)">Buy</button>
-  </div>
-  <div class="shop-item">
-    <span>🥐 Butter Croissant (€4)</span>
-    <button onclick="buyFood('Croissant', 4)">Buy</button>
-  </div>
-  <div class="shop-item">
-    <span>🥞 Nutella Crêpe (€7)</span>
-    <button onclick="buyFood('Crêpe', 7)">Buy</button>
-  </div>
-  <button onclick="document.getElementById('shop-panel').style.display='none'" style="width:100%; margin-top:4px; font-size:12px;">Close Shop</button>
-</div>
-
-<div id="controls-bar">
-  <button onclick="cycleCamera()">🎥 Switch View (V)</button>
-  <button id="talk-btn" onclick="talkToNearbyNPC()">🗣️ Talk (Voice)</button>
-  <button id="play-chess-btn" onclick="joinNearestTable()">♟️ Play Chess</button>
-  <button id="shop-btn" onclick="openShop()">🥐 Open Bakery Shop</button>
-  <button id="ref-call-btn" onclick="callReferee()">🚨 REF CALL! (Illegal Move)</button>
-</div>
-
-<!-- Checkmate Overlay -->
-<div id="checkmate-overlay" class="overlay">
-  <h1>CHECKMATE!</h1>
-  <p id="checkmate-sub">Victory! You earned €25 prize money.</p>
-  <button onclick="closeCheckmate()">Collect Prize & Continue</button>
-</div>
-
-<!-- Game Over Overlay -->
-<div id="gameover-overlay" class="overlay">
-  <h1>GAME OVER!</h1>
-  <p>A stumbling street drunk caught you! Watch your back next time in Paris.</p>
-  <button onclick="resetGame()" style="background:#dc2626; border-color:#fca5a5; font-size:18px; padding:14px 28px;">🔄 Try Again</button>
-</div>
-
-<script>
-// --- 1. SCENE, RENDERER & LIGHTING ---
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x87ceeb);
-scene.fog = new THREE.FogExp2(0x9ec5e5, 0.0045);
-
-const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 1000);
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-document.body.appendChild(renderer.domElement);
-
-const hemiLight = new THREE.HemisphereLight(0xdbeafe, 0x3f3f46, 0.85);
-scene.add(hemiLight);
-
-const sunLight = new THREE.DirectionalLight(0xfffbeb, 1.3);
-sunLight.position.set(80, 140, 60);
-sunLight.castShadow = true;
-sunLight.shadow.mapSize.width = 2048;
-sunLight.shadow.mapSize.height = 2048;
-const d = 140;
-sunLight.shadow.camera.left = -d; sunLight.shadow.camera.right = d;
-sunLight.shadow.camera.top = d; sunLight.shadow.camera.bottom = -d;
-scene.add(sunLight);
-
-// --- 2. PROCEDURAL TEXTURES ---
-function createCheckerTexture(c1, c2, squares = 8) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512; canvas.height = 512;
-  const ctx = canvas.getContext('2d');
-  const size = 512 / squares;
-  for (let y = 0; y < squares; y++) {
-    for (let x = 0; x < squares; x++) {
-      ctx.fillStyle = (x + y) % 2 === 0 ? c1 : c2;
-      ctx.fillRect(x * size, y * size, size, size);
+      const bP = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.035, 0.055, pieceHeight, 10),
+        new THREE.MeshStandardMaterial({ color: 0x18181b })
+      );
+      bP.position.set(col * 0.14, pieceY, 0.35 - row * 0.14);
+      station.add(bP);
+      pieces.push(bP);
     }
   }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  return tex;
+
+  const clockMesh = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.14, 0.14), new THREE.MeshStandardMaterial({ color: 0x111827 }));
+  clockMesh.position.set(0.78, 1.05, 0); station.add(clockMesh);
+
+  station.position.set(x, 0, z);
+  scene.add(station);
+  colliders.push({ minX: x - 1.2, maxX: x + 1.2, minZ: z - 0.9, maxZ: z + 0.9 });
+
+  const referee = createHumanCharacter({ shirt: 0x111827, pants: 0x111827, isReferee: true });
+  referee.position.set(x + 1.45, 0, z); referee.rotation.y = -Math.PI / 2; scene.add(referee);
+  colliders.push({ minX: x + 1.05, maxX: x + 1.85, minZ: z - 0.4, maxZ: z + 0.4 });
+  npcs.push({ mesh: referee, role: 'Referee', line: `Bonjour! I am the referee at ${locationName}. Press Ref Call if you spot an illegal move!` });
+
+  const opponent = createHumanCharacter({ shirt: 0x991b1b, pants: 0x1e293b });
+  opponent.position.set(x, 0, z - 1.25); scene.add(opponent);
+  colliders.push({ minX: x - 0.4, maxX: x + 0.4, minZ: z - 1.65, maxZ: z - 0.85 });
+  npcs.push({ mesh: opponent, role: 'Opponent', line: `Salut! Beat me at ${locationName} to win euros!` });
+
+  chessTables.push({ x, z, locationName, pieces, wTime: 300, bTime: 300, turn: 'w', hasIllegalMove: false, illegalTimer: Math.random() * 8 + 5 });
 }
-
-const streetTex = createCheckerTexture('#475569', '#334155', 32);
-streetTex.repeat.set(25, 25);
-const chessBoardTex = createCheckerTexture('#f8fafc', '#1e293b', 8);
-
-// --- 3. GAME STATE ---
-let money = 20;
-let wins = 0;
-let isGameOver = false;
-let speedBoostTimer = 0;
-
-function updateStatsUI() {
-  document.getElementById('money-display').innerText = `💶 €${money}`;
-  document.getElementById('wins-display').innerText = `🏆 Wins: ${wins}`;
-  document.getElementById('boost-display').style.display = speedBoostTimer > 0 ? 'inline' : 'none';
-}
-
-// --- 4. WORLD GEOMETRY: PARIS, VERSAILLES & BOUNDARIES ---
-const colliders = [];
-
-function addSolidBox(w, h, d, x, y, z, color, tex = null) {
-  const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(w, h, d),
-    new THREE.MeshStandardMaterial({ color, map: tex, roughness: 0.75 })
-  );
-  mesh.position.set(x, y, z);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  scene.add(mesh);
-  colliders.push({ minX: x - w/2, maxX: x + w/2, minZ: z - d/2, maxZ: z + d/2 });
-  return mesh;
-}
-
-// Paris Ground & Versailles Ground
-const parisGround = new THREE.Mesh(new THREE.PlaneGeometry(240, 180), new THREE.MeshStandardMaterial({ map: streetTex, roughness: 0.85 }));
-parisGround.rotation.x = -Math.PI / 2;
-parisGround.position.set(0, 0, 30);
-parisGround.receiveShadow = true;
-scene.add(parisGround);
-
